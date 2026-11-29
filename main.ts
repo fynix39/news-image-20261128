@@ -73,7 +73,15 @@ function inspectPng(bytes: Buffer): { width: number; height: number } {
     const stored = bytes.readUInt32BE(dataEnd);
     const computed = crc32Range(bytes, offset + 4, dataEnd);
     if (stored !== computed) problem(`chunk ${type} fails its CRC check`);
+    // The PNG spec requires IHDR to be the first chunk after the
+    // signature, and to appear exactly once. The walk above only
+    // records that an IHDR was seen somewhere, so a file with a stray
+    // chunk before IHDR — or a second IHDR later — would slip through.
+    if (offset === SIGNATURE.length && type !== "IHDR") {
+      problem("first chunk is not IHDR");
+    }
     if (type === "IHDR") {
+      if (sawIhdr) problem("duplicate IHDR chunk");
       if (length !== 13) problem("IHDR has the wrong length");
       width = bytes.readUInt32BE(dataStart);
       height = bytes.readUInt32BE(dataStart + 4);
